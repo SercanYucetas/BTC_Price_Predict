@@ -4,6 +4,8 @@ Binance spot piyasasından OHLCV (mum) verisini çekip PostgreSQL'e yazan, kald�
 
 Takip edilen semboller ve aralıklar `config/markets.toml` içindedir: 12 sembol (BTCUSDT, ETHUSDT, BNBUSDT, ...) x 14 aralık (`1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `6h`, `8h`, `12h`, `1d`, `3d`, `1w`) = 168 seri.
 
+İlk doldurma `config/markets.toml` içindeki `start` anından başlar (şu an `2021-09-29T09:00:00Z`; öncesi Binance kesintileri nedeniyle kullanılmıyor, bkz. kökteki `VERI_NOTLARI.md`). `start` verilmezse her paritenin Binance'teki ilk mumundan başlar. Daha önce kaydedilmiş veri varsa son mumdan devam edilir.
+
 ## Gereksinimler
 
 - Python 3.12+

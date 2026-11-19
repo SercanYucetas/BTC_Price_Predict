@@ -76,7 +76,8 @@ def main(argv: list[str] | None = None) -> int:
         client = BinanceClient(settings.binance_base_url)
         try:
             results = update_all(
-                conn, client, symbols, intervals, max_requests=args.max_requests
+                conn, client, symbols, intervals,
+                max_requests=args.max_requests, earliest=settings.start,
             )
         except IPBannedError as exc:
             print(f"error: Binance IP ban: {exc}", file=sys.stderr)

@@ -66,3 +66,18 @@ def test_config_error_exits_2(monkeypatch, capsys):
     monkeypatch.setattr(cli, "load_settings", bad)
     assert cli.main(["status"]) == 2
     assert "DB_NAME" in capsys.readouterr().err
+
+
+def test_update_uses_start_from_settings(db_conn, monkeypatch):
+    from datetime import timedelta
+    from conftest import T0
+    settings = dataclasses.replace(
+        load_settings(), db_name="cryptodata_test",
+        symbols=("BTCUSDT",), intervals=("1h",), start=T0 + timedelta(hours=3),
+    )
+    client = FakeClient(make_candles("BTCUSDT", "1h", 5))
+    monkeypatch.setattr(cli, "load_settings", lambda: settings)
+    monkeypatch.setattr(cli, "BinanceClient", lambda *a, **k: client)
+    assert cli.main(["update"]) == 0
+    first = db_conn.execute("SELECT min(open_time), count(*) FROM candles").fetchone()
+    assert first == (T0 + timedelta(hours=3), 2)

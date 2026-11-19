@@ -47,14 +47,25 @@ def _fmt(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def update_series(conn, client, symbol: str, interval: str, budget: Budget) -> SeriesResult:
+def update_series(
+    conn,
+    client,
+    symbol: str,
+    interval: str,
+    budget: Budget,
+    earliest: datetime | None = None,
+) -> SeriesResult:
     step = INTERVAL_MS[interval]
+    floor = _to_ms(earliest) if earliest is not None else 0
     last = last_open_time(conn, symbol, interval)
-    start = _to_ms(last) + step if last is not None else 0
-    if last is None:
-        log.info("%s %s: starting from the beginning", symbol, interval)
-    else:
+    resume = _to_ms(last) + step if last is not None else 0
+    start = max(resume, floor)
+    if start == resume and last is not None:
         log.info("%s %s: resuming after %s", symbol, interval, _fmt(last))
+    elif earliest is not None:
+        log.info("%s %s: starting from %s", symbol, interval, _fmt(earliest))
+    else:
+        log.info("%s %s: starting from the beginning", symbol, interval)
     inserted = 0
     requests = 0
     while budget.take():
@@ -81,13 +92,14 @@ def update_all(
     intervals: Sequence[str],
     *,
     max_requests: int | None = None,
+    earliest: datetime | None = None,
 ) -> list[SeriesResult]:
     budget = Budget(max_requests)
     results: list[SeriesResult] = []
     for symbol in symbols:
         for interval in intervals:
             try:
-                res = update_series(conn, client, symbol, interval, budget)
+                res = update_series(conn, client, symbol, interval, budget, earliest)
             except IPBannedError:
                 conn.rollback()
                 raise

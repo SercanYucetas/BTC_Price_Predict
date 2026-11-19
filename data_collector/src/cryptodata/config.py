@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import tomllib
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 from dotenv import dotenv_values
@@ -37,6 +38,7 @@ class Settings:
     log_level: str
     symbols: tuple[str, ...]
     intervals: tuple[str, ...]
+    start: datetime | None = None
 
     def dsn(self, dbname: str | None = None) -> str:
         parts = {
@@ -87,6 +89,15 @@ def load_settings(
             f"unknown intervals {bad}; allowed: {sorted(ALLOWED_INTERVALS)}"
         )
 
+    start = markets.get("start")
+    if start is not None and not (
+        isinstance(start, datetime) and start.tzinfo is not None
+    ):
+        raise ConfigError(
+            "markets.toml: start must be a datetime with a timezone, "
+            "e.g. start = 2021-09-29T09:00:00Z"
+        )
+
     return Settings(
         db_host=values.get("DB_HOST") or "localhost",
         db_port=port,
@@ -97,4 +108,5 @@ def load_settings(
         log_level=values.get("LOG_LEVEL") or "INFO",
         symbols=symbols,
         intervals=intervals,
+        start=start,
     )

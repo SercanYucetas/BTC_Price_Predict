@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -96,3 +97,28 @@ def test_accepts_all_minute_to_week_intervals(tmp_path):
 def test_repo_markets_file_lists_all_intervals(tmp_path):
     s = load_settings(env_file=write_env(tmp_path))
     assert s.intervals == tuple(ALL_INTERVALS)
+
+
+def test_start_is_parsed_as_utc_datetime(tmp_path):
+    m = write_markets(tmp_path, '["1h"]', '["BTCUSDT"]')
+    m.write_text(m.read_text() + "start = 2021-09-29T09:00:00Z\n")
+    s = load_settings(write_env(tmp_path), m)
+    assert s.start == datetime(2021, 9, 29, 9, 0, tzinfo=timezone.utc)
+
+
+def test_start_defaults_to_none(tmp_path):
+    s = load_settings(write_env(tmp_path), write_markets(tmp_path, '["1h"]', '["BTCUSDT"]'))
+    assert s.start is None
+
+
+@pytest.mark.parametrize("value", ['2021-09-29T09:00:00', '"2021-09-29"', "2021-09-29"])
+def test_start_must_be_timezone_aware_datetime(tmp_path, value):
+    m = write_markets(tmp_path, '["1h"]', '["BTCUSDT"]')
+    m.write_text(m.read_text() + f"start = {value}\n")
+    with pytest.raises(ConfigError):
+        load_settings(write_env(tmp_path), m)
+
+
+def test_repo_markets_file_starts_at_clean_period(tmp_path):
+    s = load_settings(env_file=write_env(tmp_path))
+    assert s.start == datetime(2021, 9, 29, 9, 0, tzinfo=timezone.utc)

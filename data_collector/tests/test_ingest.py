@@ -108,3 +108,38 @@ def test_logs_resume_point(db_conn, caplog):
         update_series(db_conn, client, "BTCUSDT", "1h", Budget(None))
     lines = [r.getMessage() for r in caplog.records]
     assert lines == ["BTCUSDT 1h: resuming after 2024-01-03 01:00 UTC"]
+
+
+def test_first_fetch_starts_at_earliest(db_conn):
+    candles = make_candles("BTCUSDT", "1h", 100)
+    client = FakeClient(candles)
+    earliest = T0 + timedelta(hours=40)
+    res = update_series(db_conn, client, "BTCUSDT", "1h", Budget(None), earliest=earliest)
+    assert res.inserted == 60
+    first = db_conn.execute("SELECT min(open_time) FROM candles").fetchone()[0]
+    assert first == earliest
+
+
+def test_resume_ignores_earliest_when_data_is_newer(db_conn):
+    client = FakeClient(make_candles("BTCUSDT", "1h", 100))
+    update_series(db_conn, client, "BTCUSDT", "1h", Budget(1), earliest=T0)
+    client.candles += make_candles("BTCUSDT", "1h", 5, start=T0 + timedelta(hours=100))
+    res = update_series(db_conn, client, "BTCUSDT", "1h", Budget(None), earliest=T0)
+    assert res.inserted == 5
+
+
+def test_old_rows_before_earliest_do_not_pull_start_back(db_conn):
+    client = FakeClient(make_candles("BTCUSDT", "1h", 100))
+    update_series(db_conn, client, "BTCUSDT", "1h", Budget(None))  # rows from T0..T0+99h
+    db_conn.execute("DELETE FROM candles WHERE open_time > %s", (T0 + timedelta(hours=10),))
+    db_conn.commit()
+    earliest = T0 + timedelta(hours=50)
+    res = update_series(db_conn, client, "BTCUSDT", "1h", Budget(None), earliest=earliest)
+    assert res.inserted == 50
+    assert client.calls[-1][2] == int(earliest.timestamp() * 1000)
+
+
+def test_update_all_passes_earliest(db_conn):
+    client = FakeClient(make_candles("BTCUSDT", "1h", 100))
+    update_all(db_conn, client, ["BTCUSDT"], ["1h"], earliest=T0 + timedelta(hours=90))
+    assert count(db_conn) == 10
