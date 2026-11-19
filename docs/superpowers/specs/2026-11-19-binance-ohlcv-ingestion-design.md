@@ -1,7 +1,7 @@
 # Binance OHLCV Ingestion — Design
 
 Date: 2026-11-19
-Status: Draft, awaiting approval
+Status: Approved 2026-11-19
 
 ## Intent
 
@@ -69,15 +69,22 @@ User picked A.
 - Storage: local PostgreSQL; DB credentials in `.env`.
 - Gradual, resumable filling.
 - Intervals: `1h`, `4h`, `1d`.
-- Coins: high-volume ones (exact list below is Claude's call).
+- Coins: high-volume ones (exact list below is Claude's call), plus USDT's own
+  dollar value.
 - Approach A.
 - Professional setup with a README.
 
 ## Claude's calls (correctable)
 
-- **Coin list** (USDT pairs, stablecoins excluded): BTC, ETH, BNB, SOL, XRP,
-  DOGE, ADA, TRX, AVAX, LINK, LTC, BCH. Kept as a fixed list in a config file
-  rather than picked dynamically by volume, so the dataset is reproducible.
+- **Coin list** (USDT pairs): BTC, ETH, BNB, SOL, XRP, DOGE, ADA, TRX, AVAX,
+  LINK, LTC, BCH. Kept as a fixed list in a config file rather than picked
+  dynamically by volume, so the dataset is reproducible.
+- **USDT's own value** (user asked for it, 2026-11-19): two pairs are added.
+  `USDTUSD` is USDT priced directly in USD but only exists on Binance since
+  2025-11-18. `USDCUSDT` exists since 2018-12 and, since USDC is pegged to USD,
+  is effectively the inverse of USDT's dollar value. Because `USDTUSD` has USDT
+  as its *base* asset, the config lists full pair names rather than base assets
+  plus a fixed quote.
 - **Where code lives:** a new package at the repo root, alongside `legacy/`.
 - **Time zone:** all timestamps are stored as UTC `TIMESTAMPTZ`, exactly as
   Binance reports them.
@@ -132,9 +139,12 @@ LOG_LEVEL=INFO
 `config/markets.toml`:
 
 ```toml
-quote = "USDT"
 intervals = ["1h", "4h", "1d"]
-symbols = ["BTC", "ETH", "BNB", "SOL", "XRP", "DOGE", "ADA", "TRX", "AVAX", "LINK", "LTC", "BCH"]
+symbols = [
+  "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
+  "ADAUSDT", "TRXUSDT", "AVAXUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT",
+  "USDTUSD", "USDCUSDT",   # USDT's own dollar value (direct, and inverse proxy)
+]
 ```
 
 ### Database schema
@@ -192,14 +202,14 @@ the next run resumes.
   non-zero if anything failed.
 
 Rough size: from 2017 to now, `1h` is ~ 80k candles per symbol (~ 80
-requests). The whole initial backfill across 12 symbols × 3 intervals is on the
+requests). The whole initial backfill across 14 symbols × 3 intervals is on the
 order of 1,500 requests and ~ 1.2M rows: minutes, not hours.
 
 ### CLI
 
 ```
 cryptodata migrate                     # apply pending migrations
-cryptodata update [--symbol BTC] [--interval 1h] [--max-requests N]
+cryptodata update [--symbol BTCUSDT] [--interval 1h] [--max-requests N]
                                        # backfill/resume to now; filters optional
 cryptodata status                      # per (symbol, interval): first, last, row count, gaps
 ```
