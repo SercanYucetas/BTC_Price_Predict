@@ -160,5 +160,5 @@ class BinanceClient:
         )
         now = self._now()
         candles = [parse_kline(symbol, interval, r) for r in rows]
-        closed = [c for c in candles if c.close_time <= now]
+        closed = [c for c in candles if c.close_time < now]
         return Page(candles=closed, raw_count=len(rows))

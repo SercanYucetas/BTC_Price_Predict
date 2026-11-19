@@ -117,3 +117,18 @@ def test_high_weight_sleeps_before_next_request():
     assert 10 not in sleeps
     client.fetch_page("BTCUSDT", "1d", 0)
     assert 10 in sleeps
+
+
+@respx.mock
+def test_close_time_boundary():
+    now_ms = int(NOW.timestamp() * 1000)
+    at_now = list(ROW)
+    at_now[6] = now_ms
+    just_before = list(ROW)
+    just_before[6] = now_ms - 1
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, json=[at_now, just_before]))
+    client, _ = make_client()
+    page = client.fetch_page("BTCUSDT", "1d", 0)
+    assert [c.close_time.timestamp() * 1000 for c in page.candles] == [now_ms - 1]
+    assert page.raw_count == 2
