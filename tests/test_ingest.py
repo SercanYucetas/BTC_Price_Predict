@@ -63,3 +63,28 @@ def test_ip_ban_propagates(db_conn):
     client = FakeClient(errors={"BTCUSDT": IPBannedError("banned")})
     with pytest.raises(IPBannedError):
         update_all(db_conn, client, ["BTCUSDT"], ["1h"])
+
+
+def test_malformed_response_does_not_stop_others(db_conn):
+    client = FakeClient(
+        make_candles("BTCUSDT", "1h", 20),
+        errors={"BADUSDT": BinanceError("malformed klines response")},
+    )
+    results = update_all(db_conn, client, ["BADUSDT", "BTCUSDT"], ["1h"])
+    assert results[0].error and "malformed" in results[0].error
+    assert results[1].error is None and results[1].inserted == 20
+    assert count(db_conn) == 20
+
+
+def test_mid_series_error_keeps_committed_pages(db_conn):
+    class FailOnSecondPage(FakeClient):
+        def fetch_page(self, symbol, interval, start_ms, limit=1000):
+            if len(self.calls) == 1:
+                self.calls.append((symbol, interval, start_ms, limit))
+                raise BinanceError("malformed klines response")
+            return super().fetch_page(symbol, interval, start_ms, limit)
+
+    client = FailOnSecondPage(make_candles("BTCUSDT", "1h", 2500))
+    results = update_all(db_conn, client, ["BTCUSDT"], ["1h"])
+    assert results[0].error and "malformed" in results[0].error
+    assert count(db_conn) == 1000

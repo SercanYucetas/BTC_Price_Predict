@@ -5,10 +5,26 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-set -a
-# shellcheck disable=SC1091
-source "$REPO_ROOT/.env"
-set +a
+PY="$REPO_ROOT/.venv/bin/python"
+if [[ ! -x "$PY" ]]; then
+    echo "error: $PY not found; create the venv first:" >&2
+    echo "  python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'" >&2
+    exit 1
+fi
+
+# Parse .env with python-dotenv (same parser as the app); never execute it.
+# Values are NUL-separated so any character is safe.
+vars=(DB_HOST DB_PORT DB_NAME DB_USER DB_PASSWORD)
+mapfile -d '' -t vals < <("$PY" -c '
+import sys
+from dotenv import dotenv_values
+v = dotenv_values(sys.argv[1])
+for k in sys.argv[2:]:
+    sys.stdout.write((v.get(k) or "") + "\0")
+' "$REPO_ROOT/.env" "${vars[@]}")
+for i in "${!vars[@]}"; do
+    printf -v "${vars[$i]}" '%s' "${vals[$i]:-}"
+done
 
 : "${DB_USER:?DB_USER missing}" "${DB_PASSWORD:?DB_PASSWORD missing}" "${DB_NAME:?DB_NAME missing}"
 

@@ -6,7 +6,7 @@ Takip edilen semboller ve aralıklar `config/markets.toml` içindedir: 12 sembol
 
 ## Gereksinimler
 
-- Python 3.11+
+- Python 3.12+
 - PostgreSQL (yerel kurulum, `sudo` yetkisi olan bir kullanıcı)
 - Binance public API'ye internet erişimi (API anahtarı gerekmez)
 
@@ -33,14 +33,14 @@ bash scripts/setup_db.sh    # kendi kullanıcınızla çalıştırın; script i�
 .venv/bin/cryptodata update --symbol BTCUSDT --interval 1d
 .venv/bin/cryptodata update --symbol BTCUSDT --symbol ETHUSDT
 
-# En fazla N API isteği yap (kademeli doldurma / deneme için)
+# En fazla N sayfa çekimi yap (kademeli doldurma / deneme için; bir çekimin yeniden denemeleri ayrıca sayılmaz)
 .venv/bin/cryptodata update --max-requests 20
 
 # Seri başına kapsama: ilk/son mum, satır sayısı, eksik mum sayısı
 .venv/bin/cryptodata status
 ```
 
-Çıkış kodları (`update`): `0` başarılı, `1` en az bir seri hata verdi, `2` yapılandırma/argüman hatası veya Binance IP engeli (HTTP 418/429 sonrası ban). Yapılandırma hataları stderr'e yazılır.
+Çıkış kodları (`update`): `0` başarılı, `1` en az bir seri hata verdi, `2` yapılandırma/argüman hatası veya Binance IP engeli (HTTP 418 ile run iptal edilir). HTTP 429 `Retry-After` süresi kadar beklenip yeniden denenir; denemeler biterse o seri hata verir (çıkış kodu `1`). Yapılandırma hataları stderr'e yazılır.
 
 Filtreler (`--symbol`, `--interval`) yalnızca `config/markets.toml` içindeki değerleri kabul eder.
 
@@ -49,8 +49,10 @@ Filtreler (`--symbol`, `--interval`) yalnızca `config/markets.toml` içindeki d
 ### Cron ile saatlik güncelleme
 
 ```cron
-0 * * * * cd /path/to/BTC_Price_Predict && .venv/bin/cryptodata update >> logs/update.log 2>&1
+2 * * * * cd /path/to/BTC_Price_Predict && flock -n /tmp/cryptodata-update.lock .venv/bin/cryptodata update >> logs/update.log 2>&1
 ```
+
+Dakika 2'de çalışır (mumun kapanışından sonra güvenlik payı); `flock -n` üst üste binen çalıştırmaları atlar.
 
 `logs/` dizinini önceden oluşturun (`mkdir -p logs`); git tarafından yok sayılır.
 

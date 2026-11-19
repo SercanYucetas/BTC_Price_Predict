@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+import math
 from decimal import Decimal
 from typing import Callable
 
@@ -14,6 +15,9 @@ PAGE_LIMIT = 1000
 WEIGHT_HEADER = "X-MBX-USED-WEIGHT-1M"
 WEIGHT_THRESHOLD = 4800
 WEIGHT_PAUSE_S = 10
+RETRY_AFTER_DEFAULT_S = 60.0
+RETRY_AFTER_MAX_S = 300.0
+CLOSE_MARGIN = timedelta(seconds=5)
 
 
 class BinanceError(Exception):
@@ -128,22 +132,33 @@ class BinanceClient:
                 self._heavy_weight = True
             status = resp.status_code
             if status == 200:
-                return resp.json()
+                try:
+                    body = resp.json()
+                except ValueError as exc:
+                    raise BinanceError(f"non-JSON response body: {exc}") from exc
+                if not isinstance(body, list):
+                    raise BinanceError(
+                        f"unexpected klines response type: {type(body).__name__}"
+                    )
+                return body
             if status == 418:
                 raise IPBannedError("IP banned by Binance (HTTP 418)")
             if status == 429:
                 if attempt >= self._max_retries:
                     raise BinanceError("rate limited (HTTP 429) after retries")
                 try:
-                    delay = float(resp.headers.get("Retry-After", 60))
+                    delay = float(resp.headers.get("Retry-After", RETRY_AFTER_DEFAULT_S))
                 except ValueError:
-                    delay = 60.0
-                self._sleep(int(delay) if delay == int(delay) else delay)
+                    delay = RETRY_AFTER_DEFAULT_S
+                if not math.isfinite(delay):
+                    delay = RETRY_AFTER_DEFAULT_S
+                self._sleep(min(max(delay, 0.0), RETRY_AFTER_MAX_S))
                 attempt += 1
                 continue
             if 400 <= status < 500:
                 try:
-                    msg = resp.json().get("msg", resp.text)
+                    body = resp.json()
+                    msg = body.get("msg", resp.text) if isinstance(body, dict) else resp.text
                 except ValueError:
                     msg = resp.text
                 raise BinanceError(f"HTTP {status}: {msg}")
@@ -159,6 +174,10 @@ class BinanceClient:
             {"symbol": symbol, "interval": interval, "startTime": start_ms, "limit": limit}
         )
         now = self._now()
-        candles = [parse_kline(symbol, interval, r) for r in rows]
-        closed = [c for c in candles if c.close_time < now]
+        try:
+            candles = [parse_kline(symbol, interval, r) for r in rows]
+        except (TypeError, IndexError, ValueError, ArithmeticError, OSError) as exc:
+            raise BinanceError(f"malformed klines response: {exc!r}") from exc
+        cutoff = now - CLOSE_MARGIN
+        closed = [c for c in candles if c.close_time < cutoff]
         return Page(candles=closed, raw_count=len(rows))

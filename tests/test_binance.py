@@ -7,6 +7,7 @@ import respx
 
 from cryptodata.binance import (
     BinanceClient,
+    CLOSE_MARGIN,
     BinanceError,
     IPBannedError,
     parse_kline,
@@ -121,14 +122,64 @@ def test_high_weight_sleeps_before_next_request():
 
 @respx.mock
 def test_close_time_boundary():
-    now_ms = int(NOW.timestamp() * 1000)
-    at_now = list(ROW)
-    at_now[6] = now_ms
+    edge_ms = int((NOW - CLOSE_MARGIN).timestamp() * 1000)
+    at_edge = list(ROW)
+    at_edge[6] = edge_ms
     just_before = list(ROW)
-    just_before[6] = now_ms - 1
+    just_before[6] = edge_ms - 1
     respx.get(f"{BASE}/api/v3/klines").mock(
-        return_value=httpx.Response(200, json=[at_now, just_before]))
+        return_value=httpx.Response(200, json=[at_edge, just_before]))
     client, _ = make_client()
     page = client.fetch_page("BTCUSDT", "1d", 0)
-    assert [c.close_time.timestamp() * 1000 for c in page.candles] == [now_ms - 1]
+    assert [c.close_time.timestamp() * 1000 for c in page.candles] == [edge_ms - 1]
     assert page.raw_count == 2
+
+
+@respx.mock
+def test_200_html_body_raises_binance_error():
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, text="<html>oops</html>"))
+    client, _ = make_client()
+    with pytest.raises(BinanceError):
+        client.fetch_page("BTCUSDT", "1d", 0)
+
+
+@respx.mock
+def test_200_dict_body_raises_binance_error():
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, json={"msg": "x"}))
+    client, _ = make_client()
+    with pytest.raises(BinanceError):
+        client.fetch_page("BTCUSDT", "1d", 0)
+
+
+@pytest.mark.parametrize("bad", [[1, 2], ["x"] * 12, [None], ROW[:3]])
+@respx.mock
+def test_malformed_row_raises_binance_error(bad):
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, json=[bad]))
+    client, _ = make_client()
+    with pytest.raises(BinanceError, match="malformed klines response"):
+        client.fetch_page("BTCUSDT", "1d", 0)
+
+
+@respx.mock
+def test_4xx_list_body_raises_binance_error():
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(400, json=["bad"]))
+    client, _ = make_client()
+    with pytest.raises(BinanceError, match="HTTP 400"):
+        client.fetch_page("BTCUSDT", "1d", 0)
+
+
+@pytest.mark.parametrize("value", ["nan", "-5", "inf", "1e9"])
+@respx.mock
+def test_retry_after_clamped(value):
+    respx.get(f"{BASE}/api/v3/klines").mock(side_effect=[
+        httpx.Response(429, headers={"Retry-After": value}),
+        httpx.Response(200, json=[ROW]),
+    ])
+    client, sleeps = make_client()
+    page = client.fetch_page("BTCUSDT", "1d", 0)
+    assert len(page.candles) == 1
+    assert sleeps and all(0 <= s <= 300 and s == s for s in sleeps)
