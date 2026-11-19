@@ -43,18 +43,31 @@ class Budget:
         return True
 
 
+def _fmt(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
 def update_series(conn, client, symbol: str, interval: str, budget: Budget) -> SeriesResult:
     step = INTERVAL_MS[interval]
     last = last_open_time(conn, symbol, interval)
     start = _to_ms(last) + step if last is not None else 0
+    if last is None:
+        log.info("%s %s: starting from the beginning", symbol, interval)
+    else:
+        log.info("%s %s: resuming after %s", symbol, interval, _fmt(last))
     inserted = 0
     requests = 0
     while budget.take():
         page = client.fetch_page(symbol, interval, start)
         requests += 1
         if page.candles:
-            inserted += upsert_candles(conn, page.candles)
+            n = upsert_candles(conn, page.candles)
             conn.commit()
+            inserted += n
+            log.info(
+                "%s %s: +%d rows (total %d), up to %s",
+                symbol, interval, n, inserted, _fmt(page.candles[-1].open_time),
+            )
         if page.raw_count < PAGE_LIMIT or not page.candles:
             break
         start = _to_ms(page.candles[-1].open_time) + step

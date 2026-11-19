@@ -88,3 +88,23 @@ def test_mid_series_error_keeps_committed_pages(db_conn):
     results = update_all(db_conn, client, ["BTCUSDT"], ["1h"])
     assert results[0].error and "malformed" in results[0].error
     assert count(db_conn) == 1000
+
+
+def test_logs_start_and_progress_per_page(db_conn, caplog):
+    client = FakeClient(make_candles("BTCUSDT", "1h", 2500))
+    with caplog.at_level("INFO", logger="cryptodata.ingest"):
+        update_series(db_conn, client, "BTCUSDT", "1h", Budget(None))
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines[0] == "BTCUSDT 1h: starting from the beginning"
+    assert lines[1] == "BTCUSDT 1h: +1000 rows (total 1000), up to 2024-02-11 15:00 UTC"
+    assert lines[3] == "BTCUSDT 1h: +500 rows (total 2500), up to 2024-04-14 03:00 UTC"
+    assert len(lines) == 4
+
+
+def test_logs_resume_point(db_conn, caplog):
+    client = FakeClient(make_candles("BTCUSDT", "1h", 50))
+    update_series(db_conn, client, "BTCUSDT", "1h", Budget(1))
+    with caplog.at_level("INFO", logger="cryptodata.ingest"):
+        update_series(db_conn, client, "BTCUSDT", "1h", Budget(None))
+    lines = [r.getMessage() for r in caplog.records]
+    assert lines == ["BTCUSDT 1h: resuming after 2024-01-03 01:00 UTC"]
