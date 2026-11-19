@@ -1,0 +1,98 @@
+# cryptodata
+
+Binance spot piyasasından OHLCV (mum) verisini çekip PostgreSQL'e yazan, kaldığı yerden devam edebilen (resumable) bir veri toplama aracı. Amaç: BTC fiyat tahmini için temiz, eksiksiz ve tekrarlanabilir bir veri tabanı oluşturmak.
+
+Takip edilen semboller ve aralıklar `config/markets.toml` içindedir: 12 sembol (BTCUSDT, ETHUSDT, BNBUSDT, ...) x 3 aralık (`1h`, `4h`, `1d`) = 36 seri.
+
+## Gereksinimler
+
+- Python 3.11+
+- PostgreSQL (yerel kurulum, `sudo` yetkisi olan bir kullanıcı)
+- Binance public API'ye internet erişimi (API anahtarı gerekmez)
+
+## Kurulum
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[dev]'
+
+cp .env.example .env        # DB_PASSWORD değerini değiştirin
+bash scripts/setup_db.sh    # kendi kullanıcınızla çalıştırın; script içeride `sudo -u postgres psql` çağırır
+.venv/bin/cryptodata migrate
+```
+
+`setup_db.sh` idempotenttir: rolü, ana veritabanını (`cryptodata`) ve test veritabanını (`cryptodata_test`) yoksa oluşturur.
+
+## Kullanım
+
+```bash
+# Tüm seriler için yeni mumları çek (kaldığı yerden devam eder)
+.venv/bin/cryptodata update
+
+# Sadece belirli seriler
+.venv/bin/cryptodata update --symbol BTCUSDT --interval 1d
+.venv/bin/cryptodata update --symbol BTCUSDT --symbol ETHUSDT
+
+# En fazla N API isteği yap (kademeli doldurma / deneme için)
+.venv/bin/cryptodata update --max-requests 20
+
+# Seri başına kapsama: ilk/son mum, satır sayısı, eksik mum sayısı
+.venv/bin/cryptodata status
+```
+
+Çıkış kodları (`update`): `0` başarılı, `1` en az bir seri hata verdi, `2` yapılandırma/argüman hatası veya Binance IP engeli (HTTP 418/429 sonrası ban). Yapılandırma hataları stderr'e yazılır.
+
+Filtreler (`--symbol`, `--interval`) yalnızca `config/markets.toml` içindeki değerleri kabul eder.
+
+`status` çıktısındaki `missing`, ilk ve son mum arasındaki beklenen mum sayısı ile gerçek satır sayısı arasındaki farktır; borsa bakım/kesinti boşluklarını gösterir.
+
+### Cron ile saatlik güncelleme
+
+```cron
+0 * * * * cd /path/to/BTC_Price_Predict && .venv/bin/cryptodata update >> logs/update.log 2>&1
+```
+
+`logs/` dizinini önceden oluşturun (`mkdir -p logs`); git tarafından yok sayılır.
+
+## Şema
+
+Tek tablo: `candles` (birincil anahtar: `symbol, interval, open_time`).
+
+| Sütun | Tip | Açıklama |
+|---|---|---|
+| symbol | TEXT | ör. `BTCUSDT` |
+| interval | TEXT | `1h`, `4h`, `1d` |
+| open_time | TIMESTAMPTZ | mum açılış zamanı (UTC) |
+| close_time | TIMESTAMPTZ | mum kapanış zamanı |
+| open, high, low, close | NUMERIC | fiyatlar |
+| volume | NUMERIC | baz varlık hacmi |
+| quote_volume | NUMERIC | kote varlık hacmi |
+| trade_count | INTEGER | işlem sayısı |
+| taker_buy_base_volume | NUMERIC | taker alım hacmi (baz) |
+| taker_buy_quote_volume | NUMERIC | taker alım hacmi (kote) |
+| ingested_at | TIMESTAMPTZ | kayıt zamanı |
+
+Henüz kapanmamış mumlar kaydedilmez. Şema değişiklikleri `migrations/` altındaki numaralı SQL dosyalarıyla yapılır.
+
+## Planlanan
+
+USDT dominance verisi Binance'ten gelmez; ayrı bir veri kaynağı olarak eklenmesi planlanıyor.
+
+## Testler
+
+```bash
+.venv/bin/pytest
+```
+
+Testler yalnızca `cryptodata_test` veritabanını kullanır (adı `_test` ile bitmeyen veritabanında çalışmayı reddeder) ve gerçek Binance'e bağlanmaz.
+
+## Dizin yapısı
+
+```
+config/markets.toml   izlenen semboller ve aralıklar
+migrations/           numaralı SQL migration dosyaları
+scripts/setup_db.sh   rol ve veritabanlarını oluşturur
+src/cryptodata/       config, binance (istemci), db, ingest, cli
+tests/                pytest testleri
+legacy/               eski kod; değiştirilmez
+```

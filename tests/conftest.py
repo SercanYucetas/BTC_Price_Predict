@@ -77,6 +77,9 @@ class FakeClient:
         self.errors = dict(errors or {})  # symbol -> exception to raise
         self.calls: list[tuple[str, str, int, int]] = []
 
+    def close(self) -> None:
+        pass
+
     @property
     def requests_made(self) -> int:
         return len(self.calls)
