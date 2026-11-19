@@ -31,6 +31,7 @@ Modelling is explicitly out of scope for this piece.
 - Touching `legacy/`.
 - Real-time streaming (WebSockets), order books, trades.
 - Other exchanges.
+- USDT dominance (USDT.D) — next piece, separate source.
 - Scheduling (cron/systemd). The README documents how to schedule `update`, but
   setting it up is left to the user.
 - Cleaning up the 251 MB git history (user decided to leave it).
@@ -69,8 +70,8 @@ User picked A.
 - Storage: local PostgreSQL; DB credentials in `.env`.
 - Gradual, resumable filling.
 - Intervals: `1h`, `4h`, `1d`.
-- Coins: high-volume ones (exact list below is Claude's call), plus USDT's own
-  dollar value.
+- Coins: high-volume ones (exact list below is Claude's call), plus USDT dominance
+  as a follow-up.
 - Approach A.
 - Professional setup with a README.
 
@@ -79,13 +80,10 @@ User picked A.
 - **Coin list** (USDT pairs): BTC, ETH, BNB, SOL, XRP, DOGE, ADA, TRX, AVAX,
   LINK, LTC, BCH. Kept as a fixed list in a config file rather than picked
   dynamically by volume, so the dataset is reproducible.
-- **USDT's own value** (user asked for it, 2026-11-19): two pairs are added.
-  `USDTUSD` is USDT priced directly in USD but only exists on Binance since
-  2025-11-18. `USDCUSDT` exists since 2018-12 and, since USDC is pegged to USD,
-  is effectively the inverse of USDT's dollar value. Because `USDTUSD` has USDT
-  as its *base* asset, the config lists full pair names rather than base assets
-  plus a fixed quote.
-- **Where code lives:** a new package at the repo root, alongside `legacy/`.
+- **USDT dominance (USDT.D)** — the user wants it (it moves inversely to the
+  market). It is not a Binance pair but a computed ratio (USDT market cap /
+  total crypto market cap), so it needs a different source (e.g. CoinGecko).
+  It is a separate follow-up piece with its own table; not part of this one.
 - **Time zone:** all timestamps are stored as UTC `TIMESTAMPTZ`, exactly as
   Binance reports them.
 - **Exchange-side gaps:** Binance's own history has a few holes (exchange
@@ -143,7 +141,6 @@ intervals = ["1h", "4h", "1d"]
 symbols = [
   "BTCUSDT", "ETHUSDT", "BNBUSDT", "SOLUSDT", "XRPUSDT", "DOGEUSDT",
   "ADAUSDT", "TRXUSDT", "AVAXUSDT", "LINKUSDT", "LTCUSDT", "BCHUSDT",
-  "USDTUSD", "USDCUSDT",   # USDT's own dollar value (direct, and inverse proxy)
 ]
 ```
 
@@ -202,7 +199,7 @@ the next run resumes.
   non-zero if anything failed.
 
 Rough size: from 2017 to now, `1h` is ~ 80k candles per symbol (~ 80
-requests). The whole initial backfill across 14 symbols × 3 intervals is on the
+requests). The whole initial backfill across 12 symbols × 3 intervals is on the
 order of 1,500 requests and ~ 1.2M rows: minutes, not hours.
 
 ### CLI
