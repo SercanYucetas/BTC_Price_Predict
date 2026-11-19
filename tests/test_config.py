@@ -59,7 +59,7 @@ def test_missing_password_raises(tmp_path):
 
 
 def test_unknown_interval_raises(tmp_path):
-    m = write_markets(tmp_path, '["15m"]', '["BTCUSDT"]')
+    m = write_markets(tmp_path, '["1M"]', '["BTCUSDT"]')
     with pytest.raises(ConfigError):
         load_settings(write_env(tmp_path), m)
 
@@ -81,3 +81,18 @@ def test_dsn_quotes_special_characters(tmp_path):
     env.write_text("DB_NAME=x\nDB_USER=u\nDB_PASSWORD=\"it's a pw\"\n")
     s = load_settings(env, m)
     assert "password='it\\'s a pw'" in s.dsn()
+
+
+ALL_INTERVALS = ["1m", "3m", "5m", "15m", "30m", "1h", "2h", "4h", "6h", "8h", "12h", "1d", "3d", "1w"]
+
+
+def test_accepts_all_minute_to_week_intervals(tmp_path):
+    env = write_env(tmp_path)
+    m = write_markets(tmp_path, str(ALL_INTERVALS).replace("'", '"'), '["BTCUSDT"]')
+    s = load_settings(env_file=env, markets_file=m)
+    assert s.intervals == tuple(ALL_INTERVALS)
+
+
+def test_repo_markets_file_lists_all_intervals(tmp_path):
+    s = load_settings(env_file=write_env(tmp_path))
+    assert s.intervals == tuple(ALL_INTERVALS)

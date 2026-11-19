@@ -9,6 +9,7 @@ from cryptodata.binance import (
     BinanceClient,
     CLOSE_MARGIN,
     BinanceError,
+    INTERVAL_MS,
     IPBannedError,
     parse_kline,
 )
@@ -183,3 +184,14 @@ def test_retry_after_clamped(value):
     page = client.fetch_page("BTCUSDT", "1d", 0)
     assert len(page.candles) == 1
     assert sleeps and all(0 <= s <= 300 and s == s for s in sleeps)
+
+
+def test_interval_ms_covers_minute_to_week():
+    minute = 60_000
+    assert INTERVAL_MS == {
+        "1m": minute, "3m": 3 * minute, "5m": 5 * minute, "15m": 15 * minute,
+        "30m": 30 * minute, "1h": 60 * minute, "2h": 120 * minute,
+        "4h": 240 * minute, "6h": 360 * minute, "8h": 480 * minute,
+        "12h": 720 * minute, "1d": 1440 * minute, "3d": 3 * 1440 * minute,
+        "1w": 7 * 1440 * minute,
+    }

@@ -2,7 +2,7 @@
 
 Binance spot piyasasından OHLCV (mum) verisini çekip PostgreSQL'e yazan, kaldığı yerden devam edebilen (resumable) bir veri toplama aracı. Amaç: BTC fiyat tahmini için temiz, eksiksiz ve tekrarlanabilir bir veri tabanı oluşturmak.
 
-Takip edilen semboller ve aralıklar `config/markets.toml` içindedir: 12 sembol (BTCUSDT, ETHUSDT, BNBUSDT, ...) x 3 aralık (`1h`, `4h`, `1d`) = 36 seri.
+Takip edilen semboller ve aralıklar `config/markets.toml` içindedir: 12 sembol (BTCUSDT, ETHUSDT, BNBUSDT, ...) x 14 aralık (`1m`, `3m`, `5m`, `15m`, `30m`, `1h`, `2h`, `4h`, `6h`, `8h`, `12h`, `1d`, `3d`, `1w`) = 168 seri.
 
 ## Gereksinimler
 
@@ -63,7 +63,7 @@ Tek tablo: `candles` (birincil anahtar: `symbol, interval, open_time`).
 | Sütun | Tip | Açıklama |
 |---|---|---|
 | symbol | TEXT | ör. `BTCUSDT` |
-| interval | TEXT | `1h`, `4h`, `1d` |
+| interval | TEXT | `1m` … `1w` (14 aralık, bkz. `config/markets.toml`) |
 | open_time | TIMESTAMPTZ | mum açılış zamanı (UTC) |
 | close_time | TIMESTAMPTZ | mum kapanış zamanı |
 | open, high, low, close | NUMERIC | fiyatlar |

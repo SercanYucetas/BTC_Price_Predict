@@ -8,8 +8,10 @@ from pathlib import Path
 
 from dotenv import dotenv_values
 
+from cryptodata.binance import INTERVAL_MS
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
-ALLOWED_INTERVALS: frozenset[str] = frozenset({"1h", "4h", "1d"})
+ALLOWED_INTERVALS: frozenset[str] = frozenset(INTERVAL_MS)
 DEFAULT_BASE_URL = "https://api.binance.com"
 
 

@@ -10,7 +10,23 @@ from typing import Callable
 
 import httpx
 
-INTERVAL_MS: dict[str, int] = {"1h": 3_600_000, "4h": 14_400_000, "1d": 86_400_000}
+_MINUTE_MS = 60_000
+INTERVAL_MS: dict[str, int] = {
+    "1m": _MINUTE_MS,
+    "3m": 3 * _MINUTE_MS,
+    "5m": 5 * _MINUTE_MS,
+    "15m": 15 * _MINUTE_MS,
+    "30m": 30 * _MINUTE_MS,
+    "1h": 60 * _MINUTE_MS,
+    "2h": 2 * 60 * _MINUTE_MS,
+    "4h": 4 * 60 * _MINUTE_MS,
+    "6h": 6 * 60 * _MINUTE_MS,
+    "8h": 8 * 60 * _MINUTE_MS,
+    "12h": 12 * 60 * _MINUTE_MS,
+    "1d": 24 * 60 * _MINUTE_MS,
+    "3d": 3 * 24 * 60 * _MINUTE_MS,
+    "1w": 7 * 24 * 60 * _MINUTE_MS,
+}
 PAGE_LIMIT = 1000
 WEIGHT_HEADER = "X-MBX-USED-WEIGHT-1M"
 WEIGHT_THRESHOLD = 4800
