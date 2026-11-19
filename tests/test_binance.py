@@ -1,0 +1,119 @@
+from datetime import datetime, timezone
+from decimal import Decimal
+
+import httpx
+import pytest
+import respx
+
+from cryptodata.binance import (
+    BinanceClient,
+    BinanceError,
+    IPBannedError,
+    parse_kline,
+)
+
+UTC = timezone.utc
+BASE = "https://api.test"
+ROW = [1502928000000, "4261.48000000", "4485.39000000", "4200.74000000",
+       "4285.08000000", "795.15037700", 1503014399999, "3454770.05073206",
+       3427, "616.24854100", "2678216.40060401", "0"]
+NOW = datetime(2030, 1, 1, tzinfo=UTC)
+
+
+def make_client(sleeps=None, **kw):
+    sleeps = [] if sleeps is None else sleeps
+    return BinanceClient(BASE, sleep=sleeps.append, now=lambda: NOW, **kw), sleeps
+
+
+def test_parse_kline_exact_decimals():
+    c = parse_kline("BTCUSDT", "1d", ROW)
+    assert c.open == Decimal("4261.48000000")
+    assert c.open_time == datetime(2017, 8, 17, tzinfo=UTC)
+    assert c.trade_count == 3427
+
+
+@respx.mock
+def test_fetch_page_sends_params():
+    route = respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, json=[ROW]))
+    client, _ = make_client()
+    client.fetch_page("BTCUSDT", "1h", 0)
+    q = route.calls[0].request.url.params
+    assert q["symbol"] == "BTCUSDT"
+    assert q["interval"] == "1h"
+    assert q["startTime"] == "0"
+    assert q["limit"] == "1000"
+
+
+@respx.mock
+def test_drops_unclosed_candle():
+    future = list(ROW)
+    future[0] = 1893456000000
+    future[6] = int(datetime(2031, 1, 1, tzinfo=UTC).timestamp() * 1000)
+    respx.get(f"{BASE}/api/v3/klines").mock(
+        return_value=httpx.Response(200, json=[ROW, future]))
+    client, _ = make_client()
+    page = client.fetch_page("BTCUSDT", "1d", 0)
+    assert len(page.candles) == 1
+    assert page.raw_count == 2
+
+
+@respx.mock
+def test_429_retries_after_header():
+    respx.get(f"{BASE}/api/v3/klines").mock(side_effect=[
+        httpx.Response(429, headers={"Retry-After": "3"}),
+        httpx.Response(200, json=[ROW]),
+    ])
+    client, sleeps = make_client()
+    page = client.fetch_page("BTCUSDT", "1d", 0)
+    assert len(page.candles) == 1
+    assert 3 in sleeps
+    assert client.requests_made == 2
+
+
+@respx.mock
+def test_418_raises_banned():
+    respx.get(f"{BASE}/api/v3/klines").mock(return_value=httpx.Response(418))
+    client, _ = make_client()
+    with pytest.raises(IPBannedError):
+        client.fetch_page("BTCUSDT", "1d", 0)
+
+
+@respx.mock
+def test_400_invalid_symbol_no_retry():
+    respx.get(f"{BASE}/api/v3/klines").mock(return_value=httpx.Response(
+        400, json={"code": -1121, "msg": "Invalid symbol."}))
+    client, _ = make_client()
+    with pytest.raises(BinanceError, match="Invalid symbol"):
+        client.fetch_page("XXX", "1d", 0)
+    assert client.requests_made == 1
+
+
+@respx.mock
+def test_5xx_retries_then_fails():
+    respx.get(f"{BASE}/api/v3/klines").mock(return_value=httpx.Response(502))
+    client, sleeps = make_client(max_retries=2)
+    with pytest.raises(BinanceError):
+        client.fetch_page("BTCUSDT", "1d", 0)
+    assert client.requests_made == 3
+    assert 1 in sleeps and 2 in sleeps
+
+
+@respx.mock
+def test_transport_error_retries_not_counted():
+    respx.get(f"{BASE}/api/v3/klines").mock(side_effect=[
+        httpx.ConnectError("boom"), httpx.Response(200, json=[ROW])])
+    client, _ = make_client()
+    client.fetch_page("BTCUSDT", "1d", 0)
+    assert client.requests_made == 1
+
+
+@respx.mock
+def test_high_weight_sleeps_before_next_request():
+    respx.get(f"{BASE}/api/v3/klines").mock(return_value=httpx.Response(
+        200, json=[ROW], headers={"X-MBX-USED-WEIGHT-1M": "4900"}))
+    client, sleeps = make_client()
+    client.fetch_page("BTCUSDT", "1d", 0)
+    assert 10 not in sleeps
+    client.fetch_page("BTCUSDT", "1d", 0)
+    assert 10 in sleeps
