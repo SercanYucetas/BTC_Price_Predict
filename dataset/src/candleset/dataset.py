@@ -34,7 +34,7 @@ from candleset.source import Series, connect, load_series
 log = logging.getLogger(__name__)
 
 
-def _iso(ms: int) -> str:
+def iso_utc(ms: int) -> str:
     return datetime.fromtimestamp(ms / 1000, tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
@@ -91,8 +91,8 @@ class CandleDataset:
                 "decision_times": int(len(times)),
                 "valid": int(valid.sum()),
                 "invalid": {r: int(m.sum()) for r, m in invalid.items()},
-                "first": _iso(int(kept[0])) if len(kept) else None,
-                "last": _iso(int(kept[-1])) if len(kept) else None,
+                "first": iso_utc(int(kept[0])) if len(kept) else None,
+                "last": iso_utc(int(kept[-1])) if len(kept) else None,
             }
             log.info("%s: %d of %d decision times usable %s", symbol, valid.sum(),
                      len(times), self.stats[symbol]["invalid"])
