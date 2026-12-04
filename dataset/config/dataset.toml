@@ -1,0 +1,52 @@
+# candleset yapılandırması. Ayrıntılar: README.md
+# Bütün zamanlar UTC olmalı (sonunda Z).
+
+# Örnek = (coin, karar anı). Birden çok coin verilebilir, ör.
+# symbols = ["BTCUSDT", "ETHUSDT"]. Her coin ~145 MB RAM kullanır.
+symbols = ["BTCUSDT"]
+
+# Karar anları bu aralığın mum kapanışlarıdır; kayan pencerenin adımı budur.
+# "1h" → saatte bir örnek, "15m" → 15 dakikada bir örnek (4 kat örnek, aynı bellek).
+decision_interval = "1h"
+
+# Okunacak veri aralığı. end sabit bir tarih olmalı ki aynı config aynı örnekleri versin.
+start = 2021-09-29T09:00:00Z
+end   = 2026-12-01T00:00:00Z
+
+[normalization]
+# "last_close" → her fiyat şu anki fiyata göre:          x = ln(p / C_son)
+# "patch"      → pencere parçalara bölünür, parça içi:   x = ln(p / parçanın ilk açılışı)
+#                parçalar şu anki fiyata bağlanır:       links = ln(parça başı / C_son)
+method = "last_close"
+
+# Aralık başına pencere boyu (k, mum sayısı) ve parça boyu (patch).
+# k, patch'in tam katı olmalı. patch sadece method = "patch" iken kullanılır.
+# Bir aralığı tamamen çıkarmak için satırını silin.
+[windows]
+"1m"  = { k = 32, patch = 8 }
+"3m"  = { k = 32, patch = 8 }
+"5m"  = { k = 32, patch = 8 }
+"15m" = { k = 32, patch = 8 }
+"30m" = { k = 32, patch = 8 }
+"1h"  = { k = 32, patch = 8 }
+"2h"  = { k = 32, patch = 8 }
+"4h"  = { k = 32, patch = 8 }
+"6h"  = { k = 32, patch = 8 }
+"8h"  = { k = 32, patch = 8 }
+"12h" = { k = 32, patch = 8 }
+"1d"  = { k = 28, patch = 7 }   # 4 hafta × 7 gün
+"3d"  = { k = 32, patch = 8 }
+"1w"  = { k = 16, patch = 4 }   # 4 × 4 hafta; uzun ısınma olmasın diye kısa
+
+# Bilinen kesintiler (kök dizindeki VERI_NOTLARI.md). open_time'ı bu aralıkta
+# olan bir mumu içeren pencere geçersiz sayılır. Aralık [from, to) şeklindedir.
+[[exclude]]
+from = 2023-03-24T11:28:00Z
+to   = 2023-03-24T14:00:00Z
+
+# Zamana göre ayrım. train: t < train_end; val: train_end ≤ t < val_end; test: t ≥ val_end.
+# Her sınırın hemen ardındaki embargo_hours kadar örnek atılır (val ve test başından).
+[split]
+train_end = 2024-12-01T00:00:00Z
+val_end   = 2025-09-01T00:00:00Z
+embargo_hours = 72
